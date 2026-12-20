@@ -1,0 +1,17 @@
+# Environment & Secrets (never commit!)
+.env
+*.env
+*.pem
+*.key
+
+# Node & Python build artifacts
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.npm/
+
+# Local runtime data & OS files
+ec2-deploy/data/
+.DS_Store
+Thumbs.db
