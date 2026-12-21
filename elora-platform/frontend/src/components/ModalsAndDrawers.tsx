@@ -4,6 +4,7 @@ import {
   BagEntry,
   DressItem,
   ModelProfile,
+  OrderLineItem,
   ReferenceBooking,
   SiteConfig,
 } from '../types';
@@ -336,7 +337,8 @@ export const AccessoryInspectModal: React.FC<{
 export const ModelCompCardModal: React.FC<{
   model: ModelProfile | null;
   onClose: () => void;
-}> = ({ model, onClose }) => {
+  onBookModel: (model: ModelProfile) => void;
+}> = ({ model, onClose, onBookModel }) => {
   if (!model) return null;
 
   return (
@@ -413,8 +415,234 @@ export const ModelCompCardModal: React.FC<{
               ))}
             </ul>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onBookModel(model);
+            }}
+            className="mt-5 w-full py-3 rounded-full bg-[#C6A477] text-[#171717] text-xs font-bold uppercase tracking-widest hover:brightness-110 transition"
+          >
+            Book {model.name} for Runway / Campaign
+          </button>
         </div>
       </div>
+    </div>
+  );
+};
+
+/* ================================================================
+   3B. RUNWAY MODEL BOOKING MODAL
+   ================================================================ */
+export const ModelBookModal: React.FC<{
+  open: boolean;
+  models: ModelProfile[];
+  collections: DressItem[];
+  cities: string[];
+  initialModel: ModelProfile | null;
+  onClose: () => void;
+  onSubmit: (payload: {
+    model: ModelProfile;
+    eventTitle: string;
+    city: string;
+    eventDate: string;
+    durationDays: number;
+    dressPaired: string;
+    notes: string;
+  }) => void;
+}> = ({
+  open,
+  models,
+  collections,
+  cities,
+  initialModel,
+  onClose,
+  onSubmit,
+}) => {
+  const [selectedModelId, setSelectedModelId] = useState(
+    initialModel?.id || models[0]?.id || ''
+  );
+  const [eventTitle, setEventTitle] = useState(
+    'Bridal Lookbook & Trunk Show Showcase'
+  );
+  const [city, setCity] = useState(cities[0] || 'Bengaluru Flagship');
+  const [eventDate, setEventDate] = useState('2026-12-30');
+  const [durationDays, setDurationDays] = useState(1);
+  const [dressPaired, setDressPaired] = useState(
+    collections[0]?.name || 'Kanchipuram 24K Temple Bridal Saree'
+  );
+  const [notes, setNotes] = useState('');
+
+  React.useEffect(() => {
+    if (initialModel) {
+      setSelectedModelId(initialModel.id);
+    }
+  }, [initialModel]);
+
+  if (!open) return null;
+
+  const activeModel =
+    models.find((m) => m.id === selectedModelId) || initialModel || models[0];
+  if (!activeModel) return null;
+
+  const estimatedFee = 85000 * durationDays;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      onClick={onClose}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit({
+            model: activeModel,
+            eventTitle,
+            city,
+            eventDate,
+            durationDays,
+            dressPaired,
+            notes,
+          });
+        }}
+        className="bg-[#FAF8F4] text-[#171717] max-w-xl w-full rounded-3xl p-6 md:p-8 shadow-2xl border border-[#EAE3D8] space-y-4 my-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#EAE3D8]">
+          <div>
+            <span className="text-[10px] uppercase tracking-[0.25em] text-[#9A7343] font-bold">
+              Agency Talent Booking
+            </span>
+            <h3 className="font-serif text-2xl mt-0.5">
+              Book Runway &amp; Editorial Model
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full border border-[#EAE3D8] hover:bg-[#171717] hover:text-white text-xs"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-3 text-xs">
+          <div>
+            <label className="block uppercase tracking-wider font-bold text-[#7A6F64] mb-1">
+              Select Model
+            </label>
+            <select
+              value={activeModel.id}
+              onChange={(e) => setSelectedModelId(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl border border-[#EAE3D8] bg-white"
+            >
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({m.height} · {m.location})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block uppercase tracking-wider font-bold text-[#7A6F64] mb-1">
+              City / Indian Showroom
+            </label>
+            <select
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl border border-[#EAE3D8] bg-white"
+            >
+              {cities.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block uppercase tracking-wider font-bold text-[#7A6F64] mb-1">
+              Campaign / Event Title
+            </label>
+            <input
+              type="text"
+              required
+              value={eventTitle}
+              onChange={(e) => setEventTitle(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl border border-[#EAE3D8] bg-white"
+            />
+          </div>
+          <div>
+            <label className="block uppercase tracking-wider font-bold text-[#7A6F64] mb-1">
+              Event Date
+            </label>
+            <input
+              type="date"
+              required
+              value={eventDate}
+              onChange={(e) => setEventDate(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl border border-[#EAE3D8] bg-white"
+            />
+          </div>
+          <div>
+            <label className="block uppercase tracking-wider font-bold text-[#7A6F64] mb-1">
+              Duration (Days)
+            </label>
+            <select
+              value={durationDays}
+              onChange={(e) => setDurationDays(Number(e.target.value))}
+              className="w-full px-3 py-2.5 rounded-xl border border-[#EAE3D8] bg-white"
+            >
+              {[1, 2, 3, 5].map((d) => (
+                <option key={d} value={d}>
+                  {d} Day{d > 1 ? 's' : ''} (₹{(d * 85000).toLocaleString('en-IN')})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block uppercase tracking-wider font-bold text-[#7A6F64] mb-1">
+              Pair with Couture Garment
+            </label>
+            <select
+              value={dressPaired}
+              onChange={(e) => setDressPaired(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl border border-[#EAE3D8] bg-white"
+            >
+              {collections.map((d) => (
+                <option key={d.id} value={d.name}>
+                  {d.sku} — {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <textarea
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Hair, makeup, lighting mood, call time notes..."
+          className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE3D8] bg-white text-xs"
+        />
+
+        <div className="flex items-center justify-between pt-2 border-t border-[#EAE3D8]">
+          <div>
+            <span className="text-[10px] uppercase text-[#7A6F64] block">
+              Estimated Talent Fee
+            </span>
+            <span className="font-serif text-xl font-semibold">
+              ₹{estimatedFee.toLocaleString('en-IN')}
+            </span>
+          </div>
+          <button
+            type="submit"
+            className="px-6 py-3 rounded-full bg-[#171717] text-white text-xs font-bold uppercase tracking-widest hover:bg-[#C6A477] hover:text-[#171717] transition"
+          >
+            Confirm Model Hold &amp; Issue ELR-2026 ID
+          </button>
+        </div>
+      </form>
     </div>
   );
 };
@@ -1073,7 +1301,14 @@ export const BagDrawer: React.FC<{
   cities: string[];
   onClose: () => void;
   onUpdateQty: (index: number, delta: number) => void;
-  onCheckout: (city: string, notes: string, total: number, summary: string) => void;
+  onCheckout: (
+    city: string,
+    notes: string,
+    paymentMethod: string,
+    total: number,
+    summary: string,
+    lineItems: OrderLineItem[]
+  ) => void;
 }> = ({
   open,
   bag,
@@ -1087,6 +1322,9 @@ export const BagDrawer: React.FC<{
 }) => {
   const [city, setCity] = useState(
     defaultCity || cities[0] || 'Bengaluru Flagship'
+  );
+  const [paymentMethod, setPaymentMethod] = useState(
+    'Showroom Trial & Bespoke Deposit'
   );
   const [notes, setNotes] = useState('');
 
@@ -1112,6 +1350,17 @@ export const BagDrawer: React.FC<{
     (sum, r) => sum + r.item.price * r.entry.qty,
     0
   );
+
+  const lineItems: OrderLineItem[] = resolvedBag.map(({ entry, item }) => ({
+    id: item.id,
+    kind: entry.kind,
+    sku: item.sku,
+    name: item.name,
+    size: entry.size,
+    qty: entry.qty,
+    price: item.price,
+    image: item.image,
+  }));
 
   const summaryText = resolvedBag
     .map((r) => `${r.item.name} (${r.entry.size} x${r.entry.qty})`)
@@ -1217,6 +1466,26 @@ export const BagDrawer: React.FC<{
                 ))}
               </select>
             </div>
+            <div>
+              <label className="block text-[10px] uppercase tracking-widest font-bold text-[#7A6F64] mb-1">
+                Settlement / Deposit Mode
+              </label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#EAE3D8] bg-white text-xs"
+              >
+                <option value="Showroom Trial & Bespoke Deposit">
+                  Showroom Trial &amp; Bespoke Deposit
+                </option>
+                <option value="UPI / Instant RTGS Settlement">
+                  UPI / Instant RTGS Settlement
+                </option>
+                <option value="Corporate / Wedding Card Invoice">
+                  Corporate / Wedding Card Invoice
+                </option>
+              </select>
+            </div>
             <input
               type="text"
               value={notes}
@@ -1234,10 +1503,12 @@ export const BagDrawer: React.FC<{
             </div>
             <button
               type="button"
-              onClick={() => onCheckout(city, notes, subtotal, summaryText)}
+              onClick={() =>
+                onCheckout(city, notes, paymentMethod, subtotal, summaryText, lineItems)
+              }
               className="w-full py-3.5 rounded-full bg-[#171717] text-white text-xs font-bold uppercase tracking-widest hover:bg-[#C6A477] hover:text-[#171717] transition"
             >
-              Confirm Reservation &amp; Issue ELR-2026 ID
+              Confirm Order &amp; Issue ELR-2026 ID
             </button>
           </div>
         )}

@@ -73,6 +73,8 @@ export const DEFAULT_DB: EloraDatabase = {
       'FRANCE · ITALY · JAPAN GLOBAL RUNWAY RADAR'
     ],
     cloudApiUrl: AWS_LAMBDA_API_URL,
+    ec2ApiUrl: '/api',
+    backendMode: 'auto',
     cloudSyncEnabled: true,
     lastCloudSync: ''
   },
@@ -1221,15 +1223,113 @@ export const DEFAULT_DB: EloraDatabase = {
       createdAt: '2026-12-01 10:00'
     },
     {
+      refNo: 'ELR-2026-9042',
+      category: 'Couture Bag Reservation',
+      name: 'Ananya Patron',
+      email: 'abinaya231207@gmail.com',
+      phone: '+91 88257 42523',
+      subject: 'Bengaluru Flagship — ₹1,42,000',
+      details: 'Kanchipuram 24K Temple Bridal Saree (Free Size x1) & Temple Kemp Choker (Standard x1)',
+      status: 'Confirmed — Master Weaver Assigned',
+      createdAt: '2026-12-18'
+    },
+    {
       refNo: 'ELR-2026-7419',
-      category: 'Bridal Couture Fitting',
-      name: 'Meenakshi Sundar',
-      email: 'meenakshi.chennai@example.com',
-      phone: '+91 98424 11220',
-      subject: 'Private Bridal Consultation — Kanchipuram 24K Zari Saree',
-      details: 'Scheduled at Khader Nawaz Khan Road Salon, Chennai.',
-      status: 'Confirmed',
-      createdAt: '2026-12-09 16:40'
+      category: 'Showroom Appointment',
+      name: 'Ananya Patron',
+      email: 'abinaya231207@gmail.com',
+      phone: '+91 88257 42523',
+      subject: 'Chennai Heritage Salon (2026-12-27 02:30 PM IST)',
+      details: 'Private Bridal Fitting & 24K Zari Drape Consultation',
+      status: 'Confirmed — Stylist Suite Reserved',
+      createdAt: '2026-12-19'
+    },
+    {
+      refNo: 'ELR-2026-6620',
+      category: 'Runway Model Booking',
+      name: 'Ananya Patron',
+      email: 'abinaya231207@gmail.com',
+      phone: '+91 88257 42523',
+      subject: 'Aadhya Krishnan — Winter Bridal Campaign Lookbook Shoot',
+      details: 'Chennai Heritage Salon | 2026-12-30 (1 day)',
+      status: 'Model Hold Confirmed — Agency Board',
+      createdAt: '2026-12-20'
+    }
+  ],
+  orders: [
+    {
+      refNo: 'ELR-2026-9042',
+      userEmail: 'abinaya231207@gmail.com',
+      userName: 'Ananya Patron',
+      userPhone: '+91 88257 42523',
+      items: [
+        {
+          id: 'DRS-2026-01',
+          kind: 'dress',
+          sku: 'ELR-IND-2601',
+          name: 'Kanchipuram 24K Temple Bridal Saree',
+          size: 'Free Size (6.2m + Unstitched Blouse)',
+          qty: 1,
+          price: 118000,
+          image: 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1000&q=85'
+        },
+        {
+          id: 'ACC-2026-01',
+          kind: 'accessory',
+          sku: 'ELR-ACC-2601',
+          name: 'Nakshatra 24K Gold-Plated Temple Kemp Choker',
+          size: 'Standard',
+          qty: 1,
+          price: 24000,
+          image: 'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=1000&q=85'
+        }
+      ],
+      subtotal: 142000,
+      gst: 0,
+      total: 142000,
+      deliveryCity: 'Bengaluru Flagship',
+      paymentMethod: 'Showroom Trial & Bespoke Deposit',
+      status: 'Confirmed — Master Weaver Assigned',
+      timeline: ['Order Placed', 'Master Weaver Assigned', 'Pure 24K Zari Loom Allocated'],
+      notes: 'Princess-cut elbow-sleeve Silk blouse tailored to 34" bust.',
+      createdAt: '2026-12-18'
+    }
+  ],
+  appointments: [
+    {
+      refNo: 'ELR-2026-7419',
+      userEmail: 'abinaya231207@gmail.com',
+      userName: 'Ananya Patron',
+      userPhone: '+91 88257 42523',
+      showroomCity: 'Chennai Heritage Salon',
+      showroomAddress: 'No. 29, Khader Nawaz Khan Road, Nungambakkam, Chennai – 600006',
+      showroomPhone: '+91 44 2815 4490',
+      date: '2026-12-27',
+      timeSlot: '02:30 PM IST',
+      dressInterest: 'ELR-IND-2601 — Kanchipuram 24K Temple Bridal Saree',
+      notes: 'Bring family heirloom temple oddiyanam for shade matching.',
+      status: 'Confirmed — Stylist Suite Reserved',
+      createdAt: '2026-12-19'
+    }
+  ],
+  modelBookings: [
+    {
+      refNo: 'ELR-2026-6620',
+      userEmail: 'abinaya231207@gmail.com',
+      userName: 'Ananya Patron',
+      userPhone: '+91 88257 42523',
+      modelId: 'MOD-01',
+      modelName: 'Aadhya Krishnan',
+      modelPhoto: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=900&q=85',
+      eventTitle: 'Winter Bridal Campaign Lookbook Shoot',
+      city: 'Chennai Heritage Salon',
+      eventDate: '2026-12-30',
+      durationDays: 1,
+      fee: 85000,
+      dressPaired: 'Kanchipuram 24K Temple Bridal Saree',
+      notes: 'Half-day editorial lighting setup + temple jewellery pairing.',
+      status: 'Model Hold Confirmed — Agency Board',
+      createdAt: '2026-12-20'
     }
   ],
   applications: [

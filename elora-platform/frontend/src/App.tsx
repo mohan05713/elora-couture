@@ -7,6 +7,7 @@ import {
   ComparatorModal,
   DressInspectModal,
   GuidePopupModal,
+  ModelBookModal,
   ModelCompCardModal,
   RefTrackerModal,
   SearchModal,
@@ -16,6 +17,7 @@ import {
 } from './components/ModalsAndDrawers';
 import { Navbar } from './components/Navbar';
 import { SketchLab } from './components/SketchLab';
+import { UserAccountPortal } from './components/UserAccountPortal';
 import { VirtualAtelier } from './components/VirtualAtelier';
 import { DEFAULT_DB } from './data/defaultData';
 import {
@@ -23,13 +25,18 @@ import {
   STORAGE_KEY,
   pullStateFromCloud,
   pushStateToCloud,
+  resolveBackendTarget,
 } from './services/cloudSync';
 import {
   AccessoryItem,
+  AppointmentRecord,
   AuthSession,
   DressItem,
   EloraDatabase,
+  ModelBookingRecord,
   ModelProfile,
+  OrderLineItem,
+  OrderRecord,
   PageView,
   ReferenceBooking,
   TalentApplication,
@@ -82,6 +89,9 @@ function mergeCloudDb(remote: Partial<EloraDatabase>, current: EloraDatabase): E
       ? remote.lookbookGallery
       : current.lookbookGallery,
     users: remote.users?.length ? remote.users : current.users,
+    orders: remote.orders || current.orders || [],
+    appointments: remote.appointments || current.appointments || [],
+    modelBookings: remote.modelBookings || current.modelBookings || [],
     references: remote.references || current.references,
     applications: remote.applications || current.applications,
   };
@@ -116,6 +126,8 @@ export default function App() {
   const [inspectDressId, setInspectDressId] = useState<string | null>(null);
   const [inspectAccId, setInspectAccId] = useState<string | null>(null);
   const [inspectModel, setInspectModel] = useState<ModelProfile | null>(null);
+  const [modelBookOpen, setModelBookOpen] = useState(false);
+  const [modelBookInitial, setModelBookInitial] = useState<ModelProfile | null>(null);
   const [comparatorOpen, setComparatorOpen] = useState(false);
   const [refTrackerOpen, setRefTrackerOpen] = useState(false);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
@@ -134,6 +146,7 @@ export default function App() {
     city: 'Bengaluru Flagship',
     interest: '',
     date: '',
+    timeSlot: '02:30 PM IST',
     notes: '',
   });
   const [talentForm, setTalentForm] = useState<{
@@ -212,42 +225,42 @@ export default function App() {
 
   const syncPull = useCallback(
     async (silent = false) => {
-      const apiUrl = db.siteConfig.cloudApiUrl || AWS_LAMBDA_API_URL;
-      if (!db.siteConfig.cloudSyncEnabled || !apiUrl) {
+      if (!db.siteConfig.cloudSyncEnabled) {
         setCloudStatus('local');
         return;
       }
       if (isPushingRef.current) return;
       if (!silent) setCloudStatus('syncing');
+      const target = resolveBackendTarget(db.siteConfig);
       try {
-        const res = await pullStateFromCloud(apiUrl);
+        const res = await pullStateFromCloud(db.siteConfig);
         if (res && res.db && (!res.updatedAt || res.updatedAt > lastUpdatedAtRef.current)) {
           lastUpdatedAtRef.current = res.updatedAt || Date.now();
           setDb((prev) => mergeCloudDb(res.db!, prev));
-          if (!silent) showToast('Synced latest state from AWS DynamoDB.');
+          if (!silent) showToast(`Synced latest state from ${target.label}.`);
         }
         setCloudStatus('live');
       } catch {
         setCloudStatus('error');
-        if (!silent) showToast('Could not reach AWS Lambda endpoint; using local cache.', 'error');
+        if (!silent) showToast(`Could not reach ${target.label}; using local cache.`, 'error');
       }
     },
-    [db.siteConfig.cloudApiUrl, db.siteConfig.cloudSyncEnabled, showToast]
+    [db.siteConfig, showToast]
   );
 
   const syncPush = useCallback(
     async (targetDb: EloraDatabase, silent = false) => {
-      const apiUrl = targetDb.siteConfig.cloudApiUrl || AWS_LAMBDA_API_URL;
-      if (!targetDb.siteConfig.cloudSyncEnabled || !apiUrl) {
+      if (!targetDb.siteConfig.cloudSyncEnabled) {
         setCloudStatus('local');
         return;
       }
       isPushingRef.current = true;
       setCloudStatus('syncing');
+      const target = resolveBackendTarget(targetDb.siteConfig);
       try {
         const ts = Date.now();
         lastUpdatedAtRef.current = ts;
-        const res = await pushStateToCloud(apiUrl, targetDb, ts);
+        const res = await pushStateToCloud(targetDb.siteConfig, targetDb, ts);
         setDb((prev) => ({
           ...prev,
           siteConfig: {
@@ -257,10 +270,10 @@ export default function App() {
           },
         }));
         setCloudStatus('live');
-        if (!silent) showToast('Saved & synced to AWS DynamoDB across all devices.');
+        if (!silent) showToast(`Saved & synced to ${target.label} across all devices.`);
       } catch {
         setCloudStatus('error');
-        if (!silent) showToast('Saved locally; AWS Lambda push failed.', 'error');
+        if (!silent) showToast(`Saved locally; ${target.label} push failed.`, 'error');
       } finally {
         isPushingRef.current = false;
       }
@@ -492,27 +505,57 @@ export default function App() {
     });
   };
 
-  const handleBagCheckout = (city: string, notes: string, total: number, summary: string) => {
+  const handleBagCheckout = (
+    city: string,
+    notes: string,
+    paymentMethod: string,
+    total: number,
+    summary: string,
+    lineItems: OrderLineItem[]
+  ) => {
     const refNo = `ELR-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const today = new Date().toISOString().slice(0, 10);
+    const clientEmail = session?.email || db.siteConfig.email;
+    const clientName = session?.name || 'Private Client';
+    const clientPhone = session?.phone || db.siteConfig.phones[0] || '';
+
+    const order: OrderRecord = {
+      refNo,
+      userEmail: clientEmail,
+      userName: clientName,
+      userPhone: clientPhone,
+      items: lineItems,
+      subtotal: total,
+      gst: 0,
+      total,
+      deliveryCity: city,
+      paymentMethod,
+      status: 'Confirmed — Master Tailor Assigned',
+      timeline: ['Order Placed', 'Master Tailor Assigned', 'Pure Zari & Silk Allocated'],
+      notes,
+      createdAt: today,
+    };
+
     const record: ReferenceBooking = {
       refNo,
       category: 'Couture Bag Reservation',
-      name: session?.name || 'Private Client',
-      email: session?.email || db.siteConfig.email,
-      phone: session?.phone || db.siteConfig.phones[0] || '',
+      name: clientName,
+      email: clientEmail,
+      phone: clientPhone,
       subject: `${city} — ₹${total.toLocaleString('en-IN')}`,
       details: `${summary}${notes ? ` | Notes: ${notes}` : ''}`,
       status: 'Confirmed — Master Tailor Assigned',
-      createdAt: new Date().toISOString().slice(0, 10),
+      createdAt: today,
     };
-    updateDb(`Bag reservation ${refNo}`, (prev) => ({
+    updateDb(`Bag order ${refNo}`, (prev) => ({
       ...prev,
       bag: [],
+      orders: [order, ...(prev.orders || [])],
       references: [record, ...prev.references],
     }));
     setBagOpen(false);
     setRefTrackerOpen(true);
-    showToast(`Issued Reference ID ${refNo}`);
+    showToast(`Order ${refNo} saved to your Account & synced to backend!`);
   };
 
   const handleReserveAtelierLook = (
@@ -523,26 +566,128 @@ export default function App() {
     notes: string
   ) => {
     const refNo = `ELR-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const today = new Date().toISOString().slice(0, 10);
     const total =
       dress.price + accessoriesList.reduce((sum, a) => sum + a.price, 0);
     const accNames = accessoriesList.map((a) => a.name).join(', ') || 'None';
+    const clientEmail = session?.email || db.siteConfig.email;
+    const clientName = session?.name || 'Atelier Guest';
+
+    const lineItems: OrderLineItem[] = [
+      {
+        id: dress.id,
+        kind: 'dress',
+        sku: dress.sku,
+        name: dress.name,
+        size: dress.sizes[0] || 'Bespoke',
+        qty: 1,
+        price: dress.price,
+        image: dress.image,
+      },
+      ...accessoriesList.map((a) => ({
+        id: a.id,
+        kind: 'accessory' as const,
+        sku: a.sku,
+        name: a.name,
+        size: 'Standard',
+        qty: 1,
+        price: a.price,
+        image: a.image,
+      })),
+    ];
+
+    const order: OrderRecord = {
+      refNo,
+      userEmail: clientEmail,
+      userName: clientName,
+      userPhone: session?.phone || '',
+      items: lineItems,
+      subtotal: total,
+      gst: 0,
+      total,
+      deliveryCity: currentUser?.city || 'Bengaluru Flagship',
+      paymentMethod: `Virtual Atelier (${lighting})`,
+      status: 'Look Archived — Ready for Trial',
+      timeline: ['Ensemble Styled', 'Stylist Suite Locked', 'Ready for Salon Fitting'],
+      notes: `Footwear: ${footwear} | ${notes}`,
+      createdAt: today,
+    };
+
     const record: ReferenceBooking = {
       refNo,
       category: 'Virtual Atelier Styled Look',
-      name: session?.name || 'Atelier Guest',
-      email: session?.email || db.siteConfig.email,
+      name: clientName,
+      email: clientEmail,
       phone: session?.phone || '',
       subject: `${dress.name} (${lighting})`,
       details: `Dress: ${dress.name} | Accessories: ${accNames} | Footwear: ${footwear} | Est. ₹${total.toLocaleString('en-IN')} | Notes: ${notes}`,
       status: 'Look Archived — Ready for Trial',
-      createdAt: new Date().toISOString().slice(0, 10),
+      createdAt: today,
     };
     updateDb(`Reserved Atelier Look ${refNo}`, (prev) => ({
       ...prev,
+      orders: [order, ...(prev.orders || [])],
       references: [record, ...prev.references],
     }));
     setRefTrackerOpen(true);
-    showToast(`Styled look reserved under ${refNo}`);
+    showToast(`Styled look reserved under ${refNo} in your Account!`);
+  };
+
+  const handleSubmitModelBooking = (payload: {
+    model: ModelProfile;
+    eventTitle: string;
+    city: string;
+    eventDate: string;
+    durationDays: number;
+    dressPaired: string;
+    notes: string;
+  }) => {
+    const refNo = `ELR-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const today = new Date().toISOString().slice(0, 10);
+    const fee = 85000 * payload.durationDays;
+    const clientEmail = session?.email || db.siteConfig.email;
+    const clientName = session?.name || 'Private Client';
+
+    const mb: ModelBookingRecord = {
+      refNo,
+      userEmail: clientEmail,
+      userName: clientName,
+      userPhone: session?.phone || '',
+      modelId: payload.model.id,
+      modelName: payload.model.name,
+      modelPhoto: payload.model.photo,
+      eventTitle: payload.eventTitle,
+      city: payload.city,
+      eventDate: payload.eventDate,
+      durationDays: payload.durationDays,
+      fee,
+      dressPaired: payload.dressPaired,
+      notes: payload.notes,
+      status: 'Model Hold Confirmed — Agency Board',
+      createdAt: today,
+    };
+
+    const ref: ReferenceBooking = {
+      refNo,
+      category: 'Runway Model Booking',
+      name: clientName,
+      email: clientEmail,
+      phone: session?.phone || '',
+      subject: `${payload.model.name} — ${payload.eventTitle}`,
+      details: `${payload.city} | Date: ${payload.eventDate} (${payload.durationDays}d) | Look: ${payload.dressPaired}`,
+      status: mb.status,
+      createdAt: today,
+    };
+
+    updateDb(`Model booking ${refNo}: ${payload.model.name}`, (prev) => ({
+      ...prev,
+      modelBookings: [mb, ...(prev.modelBookings || [])],
+      references: [ref, ...prev.references],
+    }));
+    setModelBookOpen(false);
+    setModelBookInitial(null);
+    setRefTrackerOpen(true);
+    showToast(`${payload.model.name} booked under ${refNo} — check My Account!`);
   };
 
   // Derived data
@@ -664,7 +809,7 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <main className="flex-1">
+      <main className="flex-1 pt-20 sm:pt-24">
         {/* ================= HOME VIEW ================= */}
         {currentView === 'home' && (
           <div>
@@ -1316,12 +1461,23 @@ export default function App() {
                       {model.height} • {model.location}
                     </span>
                   </div>
-                  <div className="p-4">
+                  <div className="p-4 space-y-2">
                     <h3 className="font-serif text-xl">{model.name}</h3>
-                    <p className="text-xs text-[#9A7343] font-medium mt-0.5">
+                    <p className="text-xs text-[#9A7343] font-medium">
                       {model.speciality}
                     </p>
-                    <p className="text-xs text-[#6B655D] mt-2 line-clamp-2">{model.bio}</p>
+                    <p className="text-xs text-[#6B655D] line-clamp-2">{model.bio}</p>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setModelBookInitial(model);
+                        setModelBookOpen(true);
+                      }}
+                      className="w-full py-2 rounded-full bg-[#171717] text-white text-[11px] font-semibold uppercase tracking-wider hover:bg-[#C6A477] hover:text-[#171717] transition"
+                    >
+                      Book Model
+                    </button>
                   </div>
                 </div>
               ))}
@@ -1491,158 +1647,24 @@ export default function App() {
           </section>
         )}
 
-        {/* ================= USER PROFILE SANCTUARY ================= */}
+        {/* ================= USER ACCOUNT PORTAL (ORDERS, APPOINTMENTS, MODELS, PROFILE) ================= */}
         {currentView === 'profile' && currentUser && (
-          <section className="py-12 px-5 md:px-10 max-w-6xl mx-auto">
-            <div className="mb-8 pb-6 border-b border-[#EAE3D8]">
-              <span className="text-[11px] uppercase tracking-[0.28em] text-[#9A7343] font-bold">
-                Sanctuary ID: {currentUser.refNo}
-              </span>
-              <h2 className="font-serif text-4xl mt-1">{cfg.userPageTitle}</h2>
-              <p className="text-sm text-[#5C564E] mt-1">{cfg.userPageWelcome}</p>
-            </div>
-
-            <div className="grid lg:grid-cols-12 gap-8">
-              {/* Profile Photo & Identity */}
-              <div className="lg:col-span-4 bg-white rounded-3xl p-6 border border-[#EAE3D8] shadow-sm space-y-4">
-                <div className="aspect-square rounded-2xl overflow-hidden border border-[#EAE3D8]">
-                  <img
-                    src={currentUser.avatar}
-                    alt={currentUser.name}
-                    onError={(e) => handleImgError(e, 'gown', currentUser.name)}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div>
-                  <h3 className="font-serif text-2xl">{currentUser.name}</h3>
-                  <p className="text-xs text-[#7A6F64]">{currentUser.email}</p>
-                  <p className="text-xs text-[#9A7343] font-semibold mt-1">
-                    Showroom: {currentUser.city}
-                  </p>
-                </div>
-                <label className="block w-full text-center py-2.5 rounded-full bg-[#171717] text-white text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-[#C6A477] hover:text-[#171717] transition">
-                  Upload New Profile Photo
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const dataUrl = await compressImageFile(file);
-                      updateDb(`Updated avatar for ${currentUser.email}`, (prev) => ({
-                        ...prev,
-                        users: prev.users.map((u) =>
-                          u.email.toLowerCase() === currentUser.email.toLowerCase()
-                            ? { ...u, avatar: dataUrl }
-                            : u
-                        ),
-                      }));
-                      showToast('Profile photo updated & synced across devices.');
-                    }}
-                  />
-                </label>
-              </div>
-
-              {/* Measurements & User Bookings */}
-              <div className="lg:col-span-8 space-y-6">
-                <div className="bg-white rounded-3xl p-6 border border-[#EAE3D8] shadow-sm">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="font-serif text-2xl">Bespoke Tailoring Measurements</h3>
-                    <button
-                      type="button"
-                      onClick={() => setSizeGuideOpen(true)}
-                      className="text-xs underline text-[#9A7343]"
-                    >
-                      Size Chart
-                    </button>
-                  </div>
-                  <div className="grid sm:grid-cols-3 gap-4 text-xs">
-                    {(['bust', 'waist', 'hips', 'shoulder', 'height', 'fitNote'] as const).map(
-                      (field) => (
-                        <div key={field}>
-                          <label className="block uppercase tracking-wider font-bold text-[#7A6F64] mb-1">
-                            {field}
-                          </label>
-                          <input
-                            type="text"
-                            value={
-                              measDraft[field] ||
-                              currentUser.measurements?.[field] ||
-                              ''
-                            }
-                            onChange={(e) =>
-                              setMeasDraft((prev) => ({
-                                ...prev,
-                                [field]: e.target.value,
-                              }))
-                            }
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE3D8] bg-[#FAF8F4]"
-                          />
-                        </div>
-                      )
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      updateDb(`Saved measurements for ${currentUser.email}`, (prev) => ({
-                        ...prev,
-                        users: prev.users.map((u) =>
-                          u.email.toLowerCase() === currentUser.email.toLowerCase()
-                            ? {
-                                ...u,
-                                measurements: {
-                                  bust: measDraft.bust || u.measurements?.bust,
-                                  waist: measDraft.waist || u.measurements?.waist,
-                                  hips: measDraft.hips || u.measurements?.hips,
-                                  shoulder:
-                                    measDraft.shoulder || u.measurements?.shoulder,
-                                  height: measDraft.height || u.measurements?.height,
-                                  fitNote:
-                                    measDraft.fitNote || u.measurements?.fitNote,
-                                },
-                              }
-                            : u
-                        ),
-                      }));
-                      showToast('Bespoke tailoring measurements saved.');
-                    }}
-                    className="mt-4 px-6 py-2.5 rounded-full bg-[#171717] text-white text-xs font-bold uppercase tracking-wider hover:bg-[#C6A477] hover:text-[#171717] transition"
-                  >
-                    Save Measurements
-                  </button>
-                </div>
-
-                <div className="bg-white rounded-3xl p-6 border border-[#EAE3D8] shadow-sm">
-                  <h3 className="font-serif text-2xl mb-4">
-                    Your Reference IDs &amp; Fittings
-                  </h3>
-                  <div className="space-y-3">
-                    {db.references.map((r) => (
-                      <div
-                        key={r.refNo}
-                        className="p-4 rounded-2xl bg-[#FAF8F4] border border-[#EAE3D8] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                      >
-                        <div>
-                          <span className="font-serif text-base font-semibold">
-                            {r.refNo}
-                          </span>{' '}
-                          <span className="text-[#9A7343] font-bold">
-                            • {r.category}
-                          </span>
-                          <p className="text-[#4B463F] mt-0.5">{r.subject}</p>
-                        </div>
-                        <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-[#171717] text-[#E5C89B] text-[10px] font-bold uppercase">
-                          {r.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
+          <UserAccountPortal
+            db={db}
+            cfg={cfg}
+            session={session}
+            currentUser={currentUser}
+            cloudStatus={cloudStatus}
+            onUpdateDb={updateDb}
+            onNavigate={navigate}
+            onOpenSizeGuide={() => setSizeGuideOpen(true)}
+            onOpenModelBooker={() => {
+              setModelBookInitial(db.models[0] || null);
+              setModelBookOpen(true);
+            }}
+            onInspectDress={(id) => setInspectDressId(id)}
+            onToast={showToast}
+          />
         )}
 
         {/* ================= CONTACT, BOOKING & TALENT CASTING ================= */}
@@ -1663,27 +1685,44 @@ export default function App() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   const refNo = `ELR-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+                  const today = new Date().toISOString().slice(0, 10);
+                  const showroomObj =
+                    db.indianShowrooms.find((s) => s.city === bookingForm.city) ||
+                    db.indianShowrooms[0];
+                  const appt: AppointmentRecord = {
+                    refNo,
+                    userEmail: bookingForm.email || session.email,
+                    userName: bookingForm.name || session.name,
+                    userPhone: bookingForm.phone || session.phone,
+                    showroomCity: bookingForm.city,
+                    showroomAddress: showroomObj?.address || '',
+                    showroomPhone: showroomObj?.phone || '',
+                    date: bookingForm.date || today,
+                    timeSlot: bookingForm.timeSlot || '02:30 PM IST',
+                    dressInterest:
+                      bookingForm.interest || 'Private Couture Consultation',
+                    notes: bookingForm.notes,
+                    status: 'Confirmed — Stylist Suite Reserved',
+                    createdAt: today,
+                  };
                   const rec: ReferenceBooking = {
                     refNo,
-                    category: 'Bridal Trial & Fitting',
-                    name: bookingForm.name || session.name,
-                    email: bookingForm.email || session.email,
-                    phone: bookingForm.phone || session.phone,
-                    subject: `${bookingForm.city} — ${
-                      bookingForm.interest || 'Private Couture Appointment'
-                    }`,
-                    details: `Preferred Date: ${bookingForm.date || 'Flexible'} | Notes: ${
-                      bookingForm.notes
-                    }`,
-                    status: 'Appointment Confirmed',
-                    createdAt: new Date().toISOString().slice(0, 10),
+                    category: 'Showroom Appointment',
+                    name: appt.userName,
+                    email: appt.userEmail,
+                    phone: appt.userPhone,
+                    subject: `${appt.showroomCity} (${appt.date} ${appt.timeSlot})`,
+                    details: `Garment Interest: ${appt.dressInterest} | Notes: ${appt.notes}`,
+                    status: appt.status,
+                    createdAt: today,
                   };
                   updateDb(`Booked salon trial ${refNo}`, (prev) => ({
                     ...prev,
+                    appointments: [appt, ...(prev.appointments || [])],
                     references: [rec, ...prev.references],
                   }));
                   setRefTrackerOpen(true);
-                  showToast(`Appointment locked with Reference ID ${refNo}`);
+                  showToast(`Appointment locked (${refNo}) & added to My Account!`);
                 }}
                 className="bg-white rounded-3xl p-6 md:p-8 border border-[#EAE3D8] shadow-sm space-y-4"
               >
@@ -1742,14 +1781,27 @@ export default function App() {
                     placeholder="Dress SKU or Collection Interest"
                     className="px-4 py-3 rounded-xl border border-[#EAE3D8] bg-[#FAF8F4]"
                   />
-                  <input
-                    type="date"
-                    value={bookingForm.date}
-                    onChange={(e) =>
-                      setBookingForm((p) => ({ ...p, date: e.target.value }))
-                    }
-                    className="px-4 py-3 rounded-xl border border-[#EAE3D8] bg-[#FAF8F4]"
-                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="date"
+                      value={bookingForm.date}
+                      onChange={(e) =>
+                        setBookingForm((p) => ({ ...p, date: e.target.value }))
+                      }
+                      className="px-3 py-3 rounded-xl border border-[#EAE3D8] bg-[#FAF8F4]"
+                    />
+                    <select
+                      value={bookingForm.timeSlot}
+                      onChange={(e) =>
+                        setBookingForm((p) => ({ ...p, timeSlot: e.target.value }))
+                      }
+                      className="px-2 py-3 rounded-xl border border-[#EAE3D8] bg-[#FAF8F4]"
+                    >
+                      <option value="11:00 AM IST">11:00 AM</option>
+                      <option value="02:30 PM IST">02:30 PM</option>
+                      <option value="05:30 PM IST">05:30 PM</option>
+                    </select>
+                  </div>
                 </div>
                 <textarea
                   rows={3}
@@ -1967,6 +2019,20 @@ export default function App() {
       <ModelCompCardModal
         model={inspectModel}
         onClose={() => setInspectModel(null)}
+        onBookModel={(m) => {
+          setModelBookInitial(m);
+          setModelBookOpen(true);
+        }}
+      />
+
+      <ModelBookModal
+        open={modelBookOpen}
+        models={db.models}
+        collections={db.collections}
+        cities={db.indianShowrooms.map((s) => s.city)}
+        initialModel={modelBookInitial}
+        onClose={() => setModelBookOpen(false)}
+        onSubmit={handleSubmitModelBooking}
       />
 
       <ComparatorModal

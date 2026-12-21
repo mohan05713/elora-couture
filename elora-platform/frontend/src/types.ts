@@ -162,6 +162,69 @@ export interface UserAccount {
   joined: string;
 }
 
+export interface OrderLineItem {
+  id: string;
+  kind: 'dress' | 'accessory';
+  sku: string;
+  name: string;
+  size: string;
+  qty: number;
+  price: number;
+  image: string;
+}
+
+export interface OrderRecord {
+  refNo: string;
+  userEmail: string;
+  userName: string;
+  userPhone: string;
+  items: OrderLineItem[];
+  subtotal: number;
+  gst: number;
+  total: number;
+  deliveryCity: string;
+  paymentMethod: string;
+  status: string;
+  timeline: string[];
+  notes: string;
+  createdAt: string;
+}
+
+export interface AppointmentRecord {
+  refNo: string;
+  userEmail: string;
+  userName: string;
+  userPhone: string;
+  showroomCity: string;
+  showroomAddress: string;
+  showroomPhone: string;
+  date: string;
+  timeSlot: string;
+  dressInterest: string;
+  notes: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface ModelBookingRecord {
+  refNo: string;
+  userEmail: string;
+  userName: string;
+  userPhone: string;
+  modelId: string;
+  modelName: string;
+  modelPhoto: string;
+  eventTitle: string;
+  city: string;
+  eventDate: string;
+  durationDays: number;
+  fee: number;
+  dressPaired: string;
+  notes: string;
+  status: string;
+  createdAt: string;
+}
+
 export interface ReferenceBooking {
   refNo: string;
   category: string;
@@ -245,6 +308,8 @@ export interface SiteConfig {
   adminPageSubtitle: string;
   marqueeItems: string[];
   cloudApiUrl: string;
+  ec2ApiUrl?: string;
+  backendMode?: 'auto' | 'ec2' | 'lambda';
   cloudSyncEnabled: boolean;
   lastCloudSync: string;
   lastDynamoRecordCount?: number | string;
@@ -264,6 +329,9 @@ export interface EloraDatabase {
   compareList: string[];
   bag: BagEntry[];
   users: UserAccount[];
+  orders?: OrderRecord[];
+  appointments?: AppointmentRecord[];
+  modelBookings?: ModelBookingRecord[];
   references: ReferenceBooking[];
   applications: TalentApplication[];
   editHistory: { time: string; action: string }[];

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Undo2 } from 'lucide-react';
+import { checkBackendHealth, resolveBackendTarget } from '../services/cloudSync';
 import type {
   AccessoryItem,
   DesignerProfile,
@@ -1071,32 +1072,67 @@ export const AdminCms: React.FC<AdminCmsProps> = ({
 
       {tab === 'references' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
-          <div className="lg:col-span-8 liquid-glass p-6 rounded-3xl space-y-3">
-            <h3 className="font-playfair text-2xl">Bookings & Reference IDs ({db.references.length})</h3>
-            {db.references.map((r) => (
-              <div key={r.refNo} className="p-4 rounded-2xl bg-white/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <span className="font-mono font-bold px-2.5 py-0.5 rounded-full bg-obsidian text-champagne">{r.refNo}</span>
-                  <span className="ml-2 uppercase text-champagneDark font-bold">{r.category}</span>
-                  <h4 className="font-playfair text-base mt-1">{r.subject}</h4>
-                  <p className="text-obsidian/65">{r.name} · {r.email}</p>
+          <div className="lg:col-span-8 space-y-6">
+            <div className="liquid-glass p-6 rounded-3xl space-y-3">
+              <h3 className="font-playfair text-2xl">
+                Dynamic Customer Bookings — Orders ({(db.orders || []).length}), Appointments ({(db.appointments || []).length}), Models ({(db.modelBookings || []).length})
+              </h3>
+              <div className="grid sm:grid-cols-3 gap-3">
+                <div className="p-4 rounded-2xl bg-white/90">
+                  <span className="text-[10px] uppercase tracking-wider text-champagneDark font-bold">Dress &amp; Atelier Orders</span>
+                  <p className="font-playfair text-2xl mt-1">{(db.orders || []).length}</p>
                 </div>
-                <select
-                  value={r.status}
-                  onChange={(e) =>
-                    onUpdateDb(`Updated ${r.refNo}`, (prev) => ({
-                      ...prev,
-                      references: prev.references.map((x) => (x.refNo === r.refNo ? { ...x, status: e.target.value } : x))
-                    }))
-                  }
-                  className="px-3 py-2 rounded-full bg-silk border font-semibold"
-                >
-                  {['Pending Review', 'Confirmed', 'In Tailoring', 'Completed', 'Active Member'].map((st) => (
-                    <option key={st}>{st}</option>
-                  ))}
-                </select>
+                <div className="p-4 rounded-2xl bg-white/90">
+                  <span className="text-[10px] uppercase tracking-wider text-champagneDark font-bold">Showroom Appointments</span>
+                  <p className="font-playfair text-2xl mt-1">{(db.appointments || []).length}</p>
+                </div>
+                <div className="p-4 rounded-2xl bg-white/90">
+                  <span className="text-[10px] uppercase tracking-wider text-champagneDark font-bold">Booked Models</span>
+                  <p className="font-playfair text-2xl mt-1">{(db.modelBookings || []).length}</p>
+                </div>
               </div>
-            ))}
+            </div>
+
+            <div className="liquid-glass p-6 rounded-3xl space-y-3">
+              <h3 className="font-playfair text-2xl">All Bookings &amp; Reference IDs ({db.references.length})</h3>
+              {db.references.map((r) => (
+                <div key={r.refNo} className="p-4 rounded-2xl bg-white/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="font-mono font-bold px-2.5 py-0.5 rounded-full bg-obsidian text-champagne">{r.refNo}</span>
+                    <span className="ml-2 uppercase text-champagneDark font-bold">{r.category}</span>
+                    <h4 className="font-playfair text-base mt-1">{r.subject}</h4>
+                    <p className="text-obsidian/65">{r.name} · {r.email}</p>
+                  </div>
+                  <select
+                    value={r.status}
+                    onChange={(e) =>
+                      onUpdateDb(`Updated ${r.refNo}`, (prev) => ({
+                        ...prev,
+                        orders: (prev.orders || []).map((x) => (x.refNo === r.refNo ? { ...x, status: e.target.value } : x)),
+                        appointments: (prev.appointments || []).map((x) => (x.refNo === r.refNo ? { ...x, status: e.target.value } : x)),
+                        modelBookings: (prev.modelBookings || []).map((x) => (x.refNo === r.refNo ? { ...x, status: e.target.value } : x)),
+                        references: prev.references.map((x) => (x.refNo === r.refNo ? { ...x, status: e.target.value } : x))
+                      }))
+                    }
+                    className="px-3 py-2 rounded-full bg-silk border font-semibold"
+                  >
+                    {[
+                      'Pending Review',
+                      'Confirmed',
+                      'Confirmed — Master Tailor Assigned',
+                      'Confirmed — Stylist Suite Reserved',
+                      'Model Hold Confirmed — Agency Board',
+                      'In Tailoring',
+                      'Completed',
+                      'Active Member',
+                      'Cancelled by Client'
+                    ].map((st) => (
+                      <option key={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
           </div>
           <div className="lg:col-span-4 liquid-glass p-6 rounded-3xl space-y-2 h-fit">
             <h3 className="font-playfair text-2xl">Edit History</h3>
@@ -1115,17 +1151,27 @@ export const AdminCms: React.FC<AdminCmsProps> = ({
       {tab === 'cloud' && (
         <div className="liquid-glass p-6 sm:p-10 rounded-[2.2rem] text-xs space-y-5">
           <div>
-            <span className="text-[10px] tracking-[0.25em] uppercase text-champagneDark font-bold">AWS DynamoDB + Lambda Live Sync</span>
-            <h3 className="font-playfair text-3xl mt-1">Multi-Laptop, Mobile & Tablet Real-Time Sync</h3>
+            <span className="text-[10px] tracking-[0.25em] uppercase text-champagneDark font-bold">
+              Amazon EC2 Dynamic Server + AWS S3 + DynamoDB Sync
+            </span>
+            <h3 className="font-playfair text-3xl mt-1">
+              Multi-Device EC2 &amp; Cloud Database Configuration
+            </h3>
+            <p className="text-obsidian/70 mt-1">
+              Active Route: <strong>{resolveBackendTarget(cfg).label}</strong> →{' '}
+              <code className="px-1.5 py-0.5 rounded bg-white">{resolveBackendTarget(cfg).stateEndpoint}</code>
+            </p>
           </div>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               const fd = new FormData(e.currentTarget);
-              onUpdateDb('Updated Cloud Sync Config', (prev) => ({
+              onUpdateDb('Updated EC2 & Cloud Backend Config', (prev) => ({
                 ...prev,
                 siteConfig: {
                   ...prev.siteConfig,
+                  backendMode: (String(fd.get('backendMode') || 'auto') as 'auto' | 'ec2' | 'lambda'),
+                  ec2ApiUrl: String(fd.get('ec2ApiUrl') || '/api').trim().replace(/\/+$/, ''),
                   cloudApiUrl: String(fd.get('cloudApiUrl') || '').trim().replace(/\/+$/, ''),
                   cloudSyncEnabled: fd.get('cloudSyncEnabled') === 'on'
                 }
@@ -1134,22 +1180,63 @@ export const AdminCms: React.FC<AdminCmsProps> = ({
             }}
             className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end bg-white/85 p-6 rounded-3xl"
           >
-            <div className="md:col-span-6">
-              <label className="block uppercase mb-1">AWS Lambda Function URL</label>
+            <div className="md:col-span-3">
+              <label className="block uppercase mb-1 font-bold">Backend Mode</label>
+              <select
+                name="backendMode"
+                defaultValue={cfg.backendMode || 'auto'}
+                className="w-full px-4 py-3 rounded-xl bg-silk border font-semibold"
+              >
+                <option value="auto">Auto (EC2 on EC2 host, Lambda on S3)</option>
+                <option value="ec2">Amazon EC2 Node.js Backend (/api)</option>
+                <option value="lambda">AWS Lambda + DynamoDB URL</option>
+              </select>
+            </div>
+            <div className="md:col-span-4">
+              <label className="block uppercase mb-1 font-bold">EC2 Backend Base URL</label>
+              <input
+                name="ec2ApiUrl"
+                defaultValue={cfg.ec2ApiUrl || '/api'}
+                placeholder="/api or http://YOUR_EC2_IP/api"
+                className="w-full px-4 py-3 rounded-xl bg-silk border font-mono"
+              />
+            </div>
+            <div className="md:col-span-5">
+              <label className="block uppercase mb-1 font-bold">AWS Lambda Fallback URL</label>
               <input name="cloudApiUrl" defaultValue={cfg.cloudApiUrl} className="w-full px-4 py-3 rounded-xl bg-silk border font-mono" />
             </div>
-            <div className="md:col-span-2 flex items-center gap-2 py-3">
+            <div className="md:col-span-3 flex items-center gap-2 py-3">
               <input id="cloud-on" name="cloudSyncEnabled" type="checkbox" defaultChecked={cfg.cloudSyncEnabled} className="w-4 h-4" />
-              <label htmlFor="cloud-on" className="font-semibold uppercase">Live Sync</label>
+              <label htmlFor="cloud-on" className="font-semibold uppercase">Live Sync Enabled</label>
             </div>
-            <div className="md:col-span-4 flex gap-2">
-              <button type="submit" className="flex-1 py-3 px-4 rounded-full bg-obsidian text-champagne font-bold uppercase">Save & Push</button>
-              <button type="button" onClick={onSyncPull} className="py-3 px-4 rounded-full bg-champagne text-obsidian font-bold uppercase">Pull Now</button>
+            <div className="md:col-span-9 flex flex-wrap gap-2">
+              <button type="submit" className="py-3 px-5 rounded-full bg-obsidian text-champagne font-bold uppercase">
+                Save &amp; Push
+              </button>
+              <button type="button" onClick={onSyncPull} className="py-3 px-5 rounded-full bg-champagne text-obsidian font-bold uppercase">
+                Pull Latest State
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const health = await checkBackendHealth(cfg);
+                  if (health && health.ok) {
+                    onToast(
+                      `EC2 Backend Online (${health.nodeVersion}, Uptime ${health.uptimeSeconds}s, Orders: ${health.summary?.orders ?? 0})`
+                    );
+                  } else {
+                    onToast('EC2 /api/health not reachable from this origin (expected when previewing locally or on S3 without EC2 URL).', 'error');
+                  }
+                }}
+                className="py-3 px-5 rounded-full border border-obsidian font-bold uppercase"
+              >
+                Check EC2 /api/health
+              </button>
             </div>
           </form>
           <div className="p-4 rounded-2xl bg-obsidian text-white/80 font-mono text-[11px] flex flex-wrap justify-between gap-2">
-            <span>Status: <strong className="text-champagne">{cloudStatus.toUpperCase()}</strong></span>
-            <span>DynamoDB Rows: <strong className="text-champagne">{cfg.lastDynamoRecordCount || 'Auto'}</strong> · Last Sync: {cfg.lastCloudSync || 'Ready'}</span>
+            <span>Status: <strong className="text-champagne">{cloudStatus.toUpperCase()}</strong> ({resolveBackendTarget(cfg).kind.toUpperCase()})</span>
+            <span>Records: <strong className="text-champagne">{cfg.lastDynamoRecordCount || 'Auto'}</strong> · Last Sync: {cfg.lastCloudSync || 'Ready'}</span>
           </div>
         </div>
       )}

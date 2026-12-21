@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Columns2, Hash, Heart, LogOut, Menu, Search, ShoppingBag, X } from 'lucide-react';
+import { resolveBackendTarget } from '../services/cloudSync';
 import type { AuthSession, PageView, SiteConfig } from '../types';
 
 interface NavbarProps {
@@ -52,6 +53,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const backendTarget = resolveBackendTarget(cfg);
   const dotClass =
     cloudStatus === 'live'
       ? 'bg-emerald-500 animate-pulse'
@@ -97,10 +99,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={onSyncPull}
             className="hidden md:flex items-center gap-1.5 px-2.5 py-2 rounded-full liquid-pill text-[9px] tracking-[0.12em] uppercase font-semibold hover:bg-obsidian hover:text-champagne transition"
-            title="Sync with AWS DynamoDB"
+            title={`Sync with ${backendTarget.label}`}
           >
             <span className={`w-2 h-2 rounded-full ${dotClass}`} />
-            <span>{cloudStatus === 'live' ? 'AWS Live' : cloudStatus === 'syncing' ? 'Syncing' : 'Local'}</span>
+            <span>
+              {cloudStatus === 'live'
+                ? backendTarget.kind === 'ec2'
+                  ? 'EC2 Live'
+                  : 'AWS Live'
+                : cloudStatus === 'syncing'
+                  ? 'Syncing'
+                  : 'Local'}
+            </span>
           </button>
 
           <button
@@ -148,6 +158,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 Admin CMS
               </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('profile')}
+                className="hidden sm:flex items-center gap-1 px-3 py-2 rounded-full liquid-pill text-[10px] font-semibold uppercase tracking-wider hover:bg-obsidian hover:text-champagne transition"
+              >
+                Account
+              </button>
               <button type="button" onClick={onLogout} className="p-2 rounded-full liquid-pill hover:text-red-600">
                 <LogOut className="w-4 h-4" />
               </button>
@@ -157,10 +174,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('profile')}
-                className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-full liquid-pill text-[11px] font-medium hover:bg-obsidian hover:text-champagne transition"
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-[10px] sm:text-[11px] font-semibold transition ${
+                  currentView === 'profile'
+                    ? 'bg-obsidian text-champagne'
+                    : 'liquid-pill hover:bg-obsidian hover:text-champagne'
+                }`}
               >
                 <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
-                <span className="max-w-[90px] truncate">{session.name}</span>
+                <span className="max-w-[95px] truncate">My Account</span>
               </button>
               <button
                 type="button"
@@ -206,9 +227,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onNavigate('profile');
                 setMobileOpen(false);
               }}
-              className="text-left py-3 px-4 rounded-2xl bg-white/75 hover:bg-white"
+              className="text-left py-3 px-4 rounded-2xl bg-white/75 hover:bg-white font-bold"
             >
-              My Profile
+              My Account &amp; Orders
             </button>
             <button
               type="button"
